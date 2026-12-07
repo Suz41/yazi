@@ -31,7 +31,7 @@ impl Actor for Refresh {
 		act!(mgr:watch, cx).ok();
 		act!(mgr:update_paged, cx)?;
 
-		cx.tasks.prework_sorted(&cx.current().entries);
+		cx.tasks.prework_sorted(&cx.current().entries, &cx.tab().pref.linemode);
 		succ!();
 	}
 }

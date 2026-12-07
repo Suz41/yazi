@@ -40,7 +40,8 @@ impl Actor for Sort {
 		if apply(cx.current_mut()) | cx.parent_mut().is_some_and(apply) {
 			act!(mgr:hover, cx)?;
 			act!(mgr:update_paged, cx)?;
-			cx.tasks.prework_sorted(&cx.mgr.tabs[cx.tab].current.entries);
+			let tab = &cx.mgr.tabs[cx.tab];
+			cx.tasks.prework_sorted(&tab.current.entries, &tab.pref.linemode);
 		}
 
 		// Apply to hovered

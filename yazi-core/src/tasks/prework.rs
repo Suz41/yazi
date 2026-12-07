@@ -44,8 +44,8 @@ impl Tasks {
 		}
 	}
 
-	pub fn prework_sorted(&self, targets: &Entries) {
-		if targets.sorter().by != SortBy::Size {
+	pub fn prework_sorted(&self, targets: &Entries, linemode: &str) {
+		if targets.sorter().by != SortBy::Size && linemode != "size" {
 			return;
 		}
 

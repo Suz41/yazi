@@ -217,7 +217,7 @@ impl<'a> Engine for Local<'a> {
 		tokio::task::spawn_blocking(move || {
 			#[cfg(target_os = "android")]
 			{
-				Err(io::Error::new(io::ErrorKind::Unsupported, "Unsupported OS for trash operation"))
+				Self::android_trash(&path)
 			}
 			#[cfg(target_os = "macos")]
 			{
@@ -275,6 +275,138 @@ impl<'a> Local<'a> {
 
 			let result = unsafe { libc::wchmod(path.as_ptr(), perm) };
 			if result == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+		}
+	}
+
+	#[cfg(target_os = "android")]
+	fn android_trash(path: &Path) -> io::Result<()> {
+		use std::{env, ffi::OsString, fs::{self, OpenOptions}, io::Write, mem, os::unix::fs::symlink, path::PathBuf};
+
+		let _ = fs::symlink_metadata(path)?;
+
+		let trash_dir = [("XDG_DATA_HOME", "Trash"), ("HOME", ".local/share/Trash")]
+			.into_iter()
+			.find_map(|(k, suffix)| env::var_os(k).filter(|v| !v.is_empty()).map(|p| PathBuf::from(p).join(suffix)))
+			.ok_or_else(|| io::Error::other("Cannot determine trash directory"))?;
+
+		let files_dir = trash_dir.join("files");
+		let info_dir = trash_dir.join("info");
+		fs::create_dir_all(&files_dir)?;
+		fs::create_dir_all(&info_dir)?;
+
+		let abs_path = if path.is_absolute() { path.to_owned() } else { env::current_dir()?.join(path) };
+		let base = path
+			.file_name()
+			.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Invalid trash path"))?;
+
+		let stem = Path::new(base).file_stem().unwrap_or(base);
+		let ext = Path::new(base).extension();
+
+		let mut chosen_dest = None;
+		let mut chosen_info = None;
+		let mut chosen_file = None;
+
+		for i in 0..=1000usize {
+			let mut candidate = OsString::new();
+			if i == 0 {
+				candidate.push(base);
+			} else {
+				candidate.push(stem);
+				candidate.push(format!("_{i}"));
+				if let Some(ext) = ext {
+					candidate.push(".");
+					candidate.push(ext);
+				}
+			}
+
+			let dest = files_dir.join(&candidate);
+			if !matches!(fs::symlink_metadata(&dest), Err(e) if e.kind() == io::ErrorKind::NotFound) {
+				continue;
+			}
+
+			let mut info_name = candidate;
+			info_name.push(".trashinfo");
+			let info_path = info_dir.join(&info_name);
+			match OpenOptions::new().write(true).create_new(true).open(&info_path) {
+				Ok(f) => {
+					chosen_dest = Some(dest);
+					chosen_info = Some(info_path);
+					chosen_file = Some(f);
+					break;
+				}
+				Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+				Err(e) => return Err(e),
+			}
+		}
+
+		let (Some(dest), Some(info_path), Some(mut info_file)) = (chosen_dest, chosen_info, chosen_file)
+		else {
+			return Err(io::Error::new(io::ErrorKind::AlreadyExists, "Unable to allocate unique trash name"));
+		};
+
+		let timestamp = unsafe {
+			let now = libc::time(std::ptr::null_mut());
+			let mut tm: libc::tm = mem::zeroed();
+			libc::localtime_r(&now, &mut tm);
+			format!(
+				"{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+				tm.tm_year + 1900,
+				tm.tm_mon + 1,
+				tm.tm_mday,
+				tm.tm_hour,
+				tm.tm_min,
+				tm.tm_sec
+			)
+		};
+
+		if let Err(e) = writeln!(
+			info_file,
+			"[Trash Info]\nPath={}\nDeletionDate={timestamp}",
+			abs_path.to_string_lossy()
+		) {
+			let _ = fs::remove_file(&info_path);
+			return Err(e);
+		}
+		drop(info_file);
+
+		fn copy_recursive(src: &Path, dst: &Path) -> io::Result<()> {
+			let meta = fs::symlink_metadata(src)?;
+			if meta.file_type().is_symlink() {
+				symlink(fs::read_link(src)?, dst)?;
+			} else if meta.is_dir() {
+				fs::create_dir_all(dst)?;
+				for entry in fs::read_dir(src)? {
+					let entry = entry?;
+					copy_recursive(&entry.path(), &dst.join(entry.file_name()))?;
+				}
+			} else {
+				fs::copy(src, dst)?;
+			}
+			Ok(())
+		}
+
+		fn remove_recursive(p: &Path) -> io::Result<()> {
+			if fs::symlink_metadata(p)?.is_dir() {
+				fs::remove_dir_all(p)
+			} else {
+				fs::remove_file(p)
+			}
+		}
+
+		match fs::rename(path, &dest) {
+			Ok(()) => Ok(()),
+			Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
+				if let Err(err) = copy_recursive(path, &dest).and_then(|()| remove_recursive(path)) {
+					let _ = remove_recursive(&dest);
+					let _ = fs::remove_file(&info_path);
+					return Err(err);
+				}
+				Ok(())
+			}
+			Err(e) => {
+				let _ = fs::remove_file(&info_path);
+				Err(e)
+			}
 		}
 	}
 }

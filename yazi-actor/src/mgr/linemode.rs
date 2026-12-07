@@ -14,11 +14,19 @@ impl Actor for Linemode {
 	const NAME: &str = "linemode";
 
 	fn act(cx: &mut Ctx, form: Self::Form) -> Result<Data> {
-		let tab = cx.tab_mut();
+		let changed = {
+			let tab = cx.tab_mut();
+			if form.new != *tab.pref.linemode {
+				tab.pref.linemode = form.new.into();
+				render!();
+				true
+			} else {
+				false
+			}
+		};
 
-		if form.new != *tab.pref.linemode {
-			tab.pref.linemode = form.new.into();
-			render!();
+		if changed && cx.tab().pref.linemode == "size" {
+			cx.tasks.prework_sorted(&cx.current().entries, &cx.tab().pref.linemode);
 		}
 
 		succ!();

@@ -103,7 +103,7 @@ impl UpdateFiles {
 		}
 
 		if calc {
-			cx.tasks.prework_sorted(&cx.current().entries);
+			cx.tasks.prework_sorted(&cx.current().entries, &cx.tab().pref.linemode);
 		}
 		succ!();
 	}
