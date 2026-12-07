@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "android"))]
 use std::{mem::MaybeUninit, ops::Deref, ptr, ptr::NonNull, sync::LazyLock};
 
 use chrono::{DateTime, Local, Utc};
@@ -5,7 +6,7 @@ use chrono::{DateTime, Local, Utc};
 use super::Locale;
 
 unsafe extern "C" {
-	#[cfg(unix)]
+	#[cfg(all(unix, not(target_os = "android")))]
 	fn wcsftime_l(
 		output: *mut libc::wchar_t,
 		size: libc::size_t,
@@ -32,7 +33,10 @@ impl Locale {
 		Self::strftime_imp(date).unwrap_or_else(|| date.with_timezone(&Local).format("%c").to_string())
 	}
 
-	#[cfg(unix)]
+	#[cfg(target_os = "android")]
+	fn strftime_imp(_date: DateTime<Utc>) -> Option<String> { None }
+
+	#[cfg(all(unix, not(target_os = "android")))]
 	fn strftime_imp(date: DateTime<Utc>) -> Option<String> {
 		let secs: libc::time_t = date.timestamp().try_into().ok()?;
 		let mut tm = MaybeUninit::uninit();
@@ -84,18 +88,23 @@ impl Locale {
 }
 
 // --- Lc
+#[cfg(not(target_os = "android"))]
 struct Lc(NonNull<libc::c_void>);
 
 // The cached locale is immutable, shared only by formatting calls, and never freed.
+#[cfg(not(target_os = "android"))]
 unsafe impl Send for Lc {}
+#[cfg(not(target_os = "android"))]
 unsafe impl Sync for Lc {}
 
+#[cfg(not(target_os = "android"))]
 impl Deref for Lc {
 	type Target = NonNull<libc::c_void>;
 
 	fn deref(&self) -> &Self::Target { &self.0 }
 }
 
+#[cfg(not(target_os = "android"))]
 impl Lc {
 	pub fn get() -> Option<&'static Self> {
 		static CACHE: LazyLock<Option<Lc>> = LazyLock::new(|| unsafe {

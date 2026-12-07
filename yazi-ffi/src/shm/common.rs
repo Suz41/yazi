@@ -2,11 +2,11 @@ use std::io;
 
 pub struct NamedSharedMemory {
 	pub name:           Vec<u8>,
-	#[cfg(any(unix, windows))]
+	#[cfg(any(all(unix, not(any(target_os = "android", target_os = "ios"))), windows))]
 	pub(super) ptr:     *mut std::ffi::c_void,
-	#[cfg(unix)]
+	#[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
 	pub(super) len:     usize,
-	#[cfg(unix)]
+	#[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
 	pub(super) _fd:     std::os::fd::OwnedFd,
 	#[cfg(windows)]
 	pub(super) _handle: windows::core::Owned<windows::Win32::Foundation::HANDLE>,
@@ -15,11 +15,11 @@ pub struct NamedSharedMemory {
 // SAFETY: This value only uses the pointer to clean up the mapping in `Drop`;
 // it never reads or writes through it, so moving the value to another thread is
 // safe.
-#[cfg(any(unix, windows))]
+#[cfg(any(all(unix, not(any(target_os = "android", target_os = "ios"))), windows))]
 unsafe impl Send for NamedSharedMemory {}
 
 impl NamedSharedMemory {
-	#[cfg(any(unix, windows))]
+	#[cfg(any(all(unix, not(any(target_os = "android", target_os = "ios"))), windows))]
 	pub(super) fn random_name(prefix: &[u8]) -> io::Result<Vec<u8>> {
 		use data_encoding::BASE32_NOPAD;
 		use rand::{TryRng, rngs::SysRng};

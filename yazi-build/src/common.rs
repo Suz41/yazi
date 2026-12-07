@@ -30,7 +30,8 @@ pub(super) fn workspace_root() -> Result<PathBuf> {
 }
 
 pub(super) fn is_linux_target(target: &str) -> bool {
-	target.contains("-linux-") || (target.is_empty() && cfg!(target_os = "linux"))
+	(target.contains("-linux-") && !target.contains("-android"))
+		|| (target.is_empty() && cfg!(target_os = "linux"))
 }
 
 pub(super) fn is_windows_target(target: &str) -> bool {
