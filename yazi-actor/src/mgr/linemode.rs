@@ -25,7 +25,7 @@ impl Actor for Linemode {
 			}
 		};
 
-		if changed && cx.tab().pref.linemode == "size" {
+		if changed && *cx.tab().pref.linemode == "size" {
 			cx.tasks.prework_sorted(&cx.current().entries, &cx.tab().pref.linemode);
 		}
 
