@@ -17,7 +17,7 @@ impl Trash {
 		Err(io::Error::new(io::ErrorKind::Unsupported, "trash is not supported on this platform"))
 	}
 
-	pub(crate) fn rename(&self, _entry: &TrashEntry, _to: &Path) -> io::Result<()> {
+	pub(crate) fn rename(_entry: &TrashEntry, _to: &Path) -> io::Result<()> {
 		Err(io::Error::new(io::ErrorKind::Unsupported, "trash is not supported on this platform"))
 	}
 
